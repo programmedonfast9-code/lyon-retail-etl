@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lyon Retail ETL & Schema Matching — Interactive Before/After</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Segoe UI", system-ui, sans-serif; }
+    body { background: #0f172a; color: #e2e8f0; height: 100vh; display: flex; flex-direction: column; }
+
+    header {
+      background: #111827;
+      border-bottom: 1px solid #1f2937;
+      padding: 12px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .title-block h1 { font-size: 16px; font-weight: 700; color: #f8fafc; }
+    .title-block p { font-size: 12px; color: #94a3b8; margin-top: 2px; }
+
+    .mode-switcher { display: flex; gap: 8px; background: #1e293b; padding: 4px; border-radius: 10px; }
+    .mode-btn {
+      border: none;
+      padding: 8px 14px;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      background: transparent;
+      color: #cbd5e1;
+    }
+    .mode-btn.active.raw { background: #dc2626; color: #fff; box-shadow: 0 2px 10px rgba(220,38,38,0.35); }
+    .mode-btn.active.clean { background: #059669; color: #fff; box-shadow: 0 2px 10px rgba(5,150,105,0.35); }
+
+    .main-layout {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      min-height: 0;
+    }
+    @media (max-width: 950px) {
+      .main-layout { grid-template-columns: 1fr; grid-template-rows: 48vh 1fr; }
+    }
+
+    #map { width: 100%; height: 100%; background: #cbd5e1; }
+
+    .data-panel {
+      background: #0b1220;
+      border-left: 1px solid #1e293b;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .status-banner {
+      padding: 10px 16px;
+      font-size: 12.5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 1px solid #1e293b;
+    }
+    .status-banner.raw { background: rgba(220, 38, 38, 0.14); color: #fecaca; }
+    .status-banner.clean { background: rgba(5, 150, 105, 0.14); color: #a7f3d0; }
+
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      padding: 10px 14px;
+      background: #0f172a;
+      border-bottom: 1px solid #1e293b;
+    }
+    .kpi-card {
+      background: #111827;
+      border: 1px solid #1f2937;
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .kpi-card .label { font-size: 11px; color: #94a3b8; }
+    .kpi-card .val { font-size: 15px; font-weight: 700; color: #f8fafc; margin-top: 2px; }
+
+    .table-wrap {
+      flex: 1;
+      overflow: auto;
+      padding: 12px 14px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      text-align: left;
+    }
+    th {
+      position: sticky;
+      top: 0;
+      background: #1e293b;
+      color: #f1f5f9;
+      padding: 8px 10px;
+      font-weight: 600;
+      border-bottom: 1px solid #334155;
+      white-space: nowrap;
+    }
+    td {
+      padding: 8px 10px;
+      border-bottom: 1px solid #1e293b;
+      color: #cbd5e1;
+      vertical-align: top;
+    }
+    tr.data-row { cursor: pointer; transition: background 0.15s; }
+    tr.data-row:hover { background: #172554; }
+    tr.bad-row { background: rgba(220, 38, 38, 0.12); color: #fca5a5; }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .badge-ok { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+    .badge-warn { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+    .badge-err { background: rgba(239, 68, 68, 0.22); color: #fca5a5; }
+
+    .messy-icon {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 12px;
+      color: #fff;
+      background: #dc2626;
+      border: 2px solid #fef08a;
+      border-radius: 4px;
+      width: 24px;
+      height: 24px;
+      transform: rotate(18deg);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.45);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title-block">
+      <h1>Multi-Source GIS ETL & Schema Matching — Lyon</h1>
+      <p>Uniting CSV Stores + GeoJSON Districts + Shapefile Roads into GeoPackage (EPSG:2154)</p>
+    </div>
+    <div class="mode-switcher">
+      <button id="btnRaw" class="mode-btn raw" onclick="setMode('raw')">1. Raw Messy Sources (Before)</button>
+      <button id="btnClean" class="mode-btn clean active" onclick="setMode('clean')">2. Unified Clean GPKG (After)</button>
+    </div>
+  </header>
+
+  <div class="main-layout">
+    <div id="map"></div>
+
+    <div class="data-panel">
+      <div id="statusBanner" class="status-banner clean">
+        <span id="statusText"><strong>CLEAN & UNIFIED:</strong> Standardized schema, EPSG:2154 spatial join, and 7 valid stores mapped.</span>
+      </div>
+
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="label">Unified Layers</div>
+          <div class="val" id="kpiLayers">3 in 1 GPKG</div>
+        </div>
+        <div class="kpi-card">
+          <div class="label">Valid Stores</div>
+          <div class="val" id="kpiStores">7 / 9 Rows</div>
+        </div>
+        <div class="kpi-card">
+          <div class="label">Spatial Enrichment</div>
+          <div class="val" id="kpiEnrich">District + Road (m)</div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <div id="tableContainer"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const map = L.map("map").setView([45.758, 4.842], 13);
+    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
+      attribution: "ESRI Gray Light",
+      maxZoom: 19
+    }).addTo(map);
+
+    const districtsData = [
+      { code: "D03", name: "Part-Dieu / Villette", coords: [[45.755, 4.848], [45.755, 4.868], [45.770, 4.868], [45.770, 4.848]] },
+      { code: "D07", name: "Guillotiere", coords: [[45.742, 4.836], [45.742, 4.856], [45.756, 4.856], [45.756, 4.836]] },
+      { code: "D02", name: "Presqu'ile & Confluence", coords: [[45.740, 4.815], [45.740, 4.838], [45.766, 4.838], [45.766, 4.815]] },
+      { code: "D04", name: "Croix-Rousse", coords: [[45.768, 4.822], [45.768, 4.845], [45.782, 4.845], [45.782, 4.822]] }
+    ];
+
+    const roadsData = [
+      { name: "Cours Lafayette", coords: [[45.761, 4.835], [45.761, 4.852], [45.761, 4.866]] },
+      { name: "Avenue Jean Jaures", coords: [[45.742, 4.842], [45.758, 4.842], [45.772, 4.842]] },
+      { name: "Rue de la Republique", coords: [[45.746, 4.832], [45.758, 4.834], [45.768, 4.836]] }
+    ];
+
+    const cleanStores = [
+      { name: "Carrefour City Part-Dieu", cat: "Supermarket", rev: 245000, dist: "Part-Dieu / Villette", code: "D03", road: "Cours Lafayette", distM: 182.4, status: "Verified_Clean", lat: 45.7609, lon: 4.8593 },
+      { name: "Boulangerie Guillotière", cat: "Bakery", rev: 92000, dist: "Guillotiere", code: "D07", road: "Avenue Jean Jaures", distM: 295.1, status: "Verified_Clean", lat: 45.7528, lon: 4.8462 },
+      { name: "Pharmacie Centrale", cat: "Pharmacy", rev: 180400, dist: "Presqu'ile & Confluence", code: "D02", road: "Rue de la Republique", distM: 210.8, status: "Verified_Clean", lat: 45.7645, lon: 4.8357 },
+      { name: "Monoprix Presqu'île", cat: "Supermarket", rev: 0, dist: "Presqu'ile & Confluence", code: "D02", road: "Rue de la Republique", distM: 198.6, status: "Missing_Revenue", lat: 45.7582, lon: 4.8321 },
+      { name: "Epicerie Croix-Rousse", cat: "Grocery", rev: 64200, dist: "Croix-Rousse", code: "D04", road: "Rue de la Republique", distM: 495.2, status: "Verified_Clean", lat: 45.7745, lon: 4.8325 },
+      { name: "Tech Corner Confluence", cat: "Electronics", rev: 310000, dist: "Presqu'ile & Confluence", code: "D02", road: "Rue de la Republique", distM: 1120.5, status: "Verified_Clean", lat: 45.7458, lon: 4.8184 },
+      { name: "Bio Market Brotteaux", cat: "Grocery", rev: 142800, dist: "Part-Dieu / Villette", code: "D03", road: "Avenue Jean Jaures", distM: 1420.3, status: "Verified_Clean", lat: 45.7692, lon: 4.8518 }
+    ];
+
+    const rawRows = [
+      { storeNm: "  Carrefour City Part-Dieu ", latVal: "45.7609", lonVal: "4.8593", revStr: '"245,000"', catTxt: "SUPERMARKET", issue: "Unformatted text & string revenue", lat: 45.769, lon: 4.812, messy: true },
+      { storeNm: "Boulangerie Guillotière", latVal: "45.7528", lonVal: "4.8462", revStr: "92000", catTxt: " bakery ", issue: "Extra spaces & unjoined district", lat: 45.743, lon: 4.867, messy: true },
+      { storeNm: "Pharmacie Centrale", latVal: "45.7645", lonVal: "4.8357", revStr: '"180,400"', catTxt: "Pharmacy", issue: "Comma-formatted string revenue", lat: 45.776, lon: 4.858, messy: true },
+      { storeNm: "Monoprix Presqu'île", latVal: "45.7582", lonVal: "4.8321", revStr: "N/A", catTxt: "supermarket", issue: "Missing revenue ('N/A')", lat: 45.749, lon: 4.820, messy: true },
+      { storeNm: "Epicerie Croix-Rousse", latVal: "45.7745", lonVal: "4.8325", revStr: '"64,200"', catTxt: "grocery", issue: "Lowercase category & unlinked road", lat: 45.754, lon: 4.864, messy: true },
+      { storeNm: "Tech Corner Confluence", latVal: "45.7458", lonVal: "4.8184", revStr: "310000", catTxt: "ELECTRONICS", issue: "Uppercase category & raw coords", lat: 45.771, lon: 4.826, messy: true },
+      { storeNm: "Invalid Row No Coords", latVal: "", lonVal: "4.8350", revStr: "50000", catTxt: "bakery", issue: "REJECTED: Missing latitude", lat: 45.766, lon: 4.844, messy: true },
+      { storeNm: "Out of Lyon Point", latVal: "48.8566", lonVal: "2.3522", revStr: "99000", catTxt: "pharmacy", issue: "REJECTED: Outside Lyon (Paris coords)", lat: 45.744, lon: 4.828, messy: true },
+      { storeNm: "  Bio Market Brotteaux", latVal: "45.7692", lonVal: "4.8518", revStr: '"142,800"', catTxt: "grocery", issue: "Leading whitespace & raw schema", lat: 45.762, lon: 4.869, messy: true }
+    ];
+
+    const overlayGroup = L.layerGroup().addTo(map);
+    const markersByIndex = {};
+
+    function clearMapOverlays() {
+      overlayGroup.clearLayers();
+      Object.keys(markersByIndex).forEach(k => delete markersByIndex[k]);
+    }
+
+    function renderCleanMode() {
+      clearMapOverlays();
+
+      districtsData.forEach(d => {
+        L.polygon(d.coords, {
+          color: "#334155",
+          weight: 2,
+          fillColor: "#3b82f6",
+          fillOpacity: 0.10
+        })
+        .bindPopup(`<strong>District ${d.code}:</strong> ${d.name}`)
+        .addTo(overlayGroup);
+      });
+
+      roadsData.forEach(r => {
+        L.polyline(r.coords, {
+          color: "#1d4ed8",
+          weight: 3.5,
+          opacity: 0.9
+        })
+        .bindPopup(`<strong>Road:</strong> ${r.name}`)
+        .addTo(overlayGroup);
+      });
+
+      cleanStores.forEach((s, idx) => {
+        const marker = L.circleMarker([s.lat, s.lon], {
+          radius: 8,
+          fillColor: s.status === "Verified_Clean" ? "#10b981" : "#f59e0b",
+          color: "#ffffff",
+          weight: 2.5,
+          fillOpacity: 0.95
+        }).bindPopup(`
+          <div style="color:#0f172a;font-size:12.5px;line-height:1.5;">
+            <strong>${s.name}</strong><br/>
+            Category: <b>${s.cat}</b><br/>
+            District: <b>${s.code} — ${s.dist}</b><br/>
+            Nearest Road: <b>${s.road}</b> (${s.distM} m)<br/>
+            Revenue: <b>${s.rev > 0 ? "€" + s.rev.toLocaleString() : "0 (Flagged)"}</b><br/>
+            Status: <b>${s.status}</b>
+          </div>
+        `);
+        marker.addTo(overlayGroup);
+        markersByIndex[idx] = marker;
+      });
+
+      map.setView([45.758, 4.842], 13);
+
+      document.getElementById("tableContainer").innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>store_name</th>
+              <th>category</th>
+              <th>annual_revenue_eur</th>
+              <th>district_name</th>
+              <th>nearest_road_name</th>
+              <th>dist_to_road_m</th>
+              <th>qa_status</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${cleanStores.map((s, idx) => `
+              <tr class="data-row" onclick="focusMarker(${idx})">
+                <td><strong>${s.name}</strong></td>
+                <td>${s.cat}</td>
+                <td>${s.rev > 0 ? s.rev.toLocaleString() : "0"}</td>
+                <td>${s.dist}</td>
+                <td>${s.road}</td>
+                <td>${s.distM}</td>
+                <td><span class="badge ${s.status === "Verified_Clean" ? "badge-ok" : "badge-warn"}">${s.status}</span></td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      `;
+    }
+
+    function renderRawMode() {
+      clearMapOverlays();
+
+      // إظهار فوضى في الخريطة: خطوط مبعثرة ومضلعات غير متطابقة ونقاط مشتتة خارج أماكنها
+      districtsData.forEach((d, i) => {
+        const shifted = d.coords.map(([lat, lon]) => [
+          lat + (i % 2 === 0 ? 0.006 : -0.006),
+          lon + (i < 2 ? -0.008 : 0.007)
+        ]);
+        L.polygon(shifted, {
+          color: "#ef4444",
+          weight: 1.5,
+          dashArray: "5,5",
+          fillColor: "#ef4444",
+          fillOpacity: 0.14
+        }).addTo(overlayGroup);
+      });
+
+      roadsData.forEach((r, i) => {
+        const brokenLine = r.coords.map(([lat, lon]) => [
+          lat + (i === 1 ? 0.007 : -0.005),
+          lon + (i === 0 ? 0.008 : -0.007)
+        ]);
+        L.polyline(brokenLine, {
+          color: "#f97316",
+          weight: 2.5,
+          dashArray: "3,7"
+        }).addTo(overlayGroup);
+      });
+
+      rawRows.forEach((r, idx) => {
+        const icon = L.divIcon({
+          className: "",
+          html: `<div class="messy-icon">${idx + 1}</div>`,
+          iconSize: [24, 24],
+          iconAnchor: [12, 12]
+        });
+        const marker = L.marker([r.lat, r.lon], { icon })
+          .bindPopup(`
+            <div style="color:#0f172a;font-size:12px;line-height:1.45;">
+              <strong>Raw Row #${idx + 2}</strong><br/>
+              Store_NM: <code>${r.storeNm}</code><br/>
+              Cat_Txt: <code>${r.catTxt}</code><br/>
+              Rev_Str: <code>${r.revStr}</code><br/>
+              <span style="color:#b91c1c;font-weight:700;">${r.issue}</span>
+            </div>
+          `);
+        marker.addTo(overlayGroup);
+        markersByIndex[idx] = marker;
+      });
+
+      map.setView([45.760, 4.842], 13);
+
+      document.getElementById("tableContainer").innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>Store_NM</th>
+              <th>Lat_Val</th>
+              <th>Lon_Val</th>
+              <th>Rev_Str</th>
+              <th>Cat_Txt</th>
+              <th>Raw Issue</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rawRows.map((r, idx) => {
+              const isRejected = r.issue.startsWith("REJECTED");
+              return `
+                <tr class="data-row ${isRejected ? "bad-row" : ""}" onclick="focusMarker(${idx})">
+                  <td><code>${r.storeNm}</code></td>
+                  <td>${r.latVal || "<span class='badge badge-err'>EMPTY</span>"}</td>
+                  <td>${r.lonVal}</td>
+                  <td><code>${r.revStr}</code></td>
+                  <td><code>${r.catTxt}</code></td>
+                  <td><span class="badge ${isRejected ? "badge-err" : "badge-warn"}">${r.issue}</span></td>
+                </tr>
+              `;
+            }).join("")}
+          </tbody>
+        </table>
+      `;
+    }
+
+    function focusMarker(idx) {
+      const m = markersByIndex[idx];
+      if (m) {
+        m.openPopup();
+      }
+    }
+
+    function setMode(mode) {
+      const btnRaw = document.getElementById("btnRaw");
+      const btnClean = document.getElementById("btnClean");
+      const banner = document.getElementById("statusBanner");
+      const statusText = document.getElementById("statusText");
+
+      if (mode === "raw") {
+        btnRaw.classList.add("active");
+        btnClean.classList.remove("active");
+        banner.className = "status-banner raw";
+        statusText.innerHTML = "<strong>RAW MESSY INPUTS:</strong> Inconsistent schemas, text revenues, unjoined layers, and invalid/out-of-bounds rows.";
+        document.getElementById("kpiLayers").textContent = "3 Messy Files";
+        document.getElementById("kpiStores").textContent = "2 Bad Rows";
+        document.getElementById("kpiEnrich").textContent = "Unlinked / Raw";
+        renderRawMode();
+      } else {
+        btnClean.classList.add("active");
+        btnRaw.classList.remove("active");
+        banner.className = "status-banner clean";
+        statusText.innerHTML = "<strong>CLEAN & UNIFIED:</strong> Standardized schema, EPSG:2154 spatial join, and 7 valid stores mapped.";
+        document.getElementById("kpiLayers").textContent = "3 in 1 GPKG";
+        document.getElementById("kpiStores").textContent = "7 / 9 Rows";
+        document.getElementById("kpiEnrich").textContent = "District + Road (m)";
+        renderCleanMode();
+      }
+    }
+
+    renderCleanMode();
+  </script>
+</body>
+</html>
+

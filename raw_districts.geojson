@@ -1,0 +1,145 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "dist_code": "D03",
+        "nom_quartier": "Part-Dieu / Villette",
+        "pop_est": "42000"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              4.848,
+              45.755
+            ],
+            [
+              4.868,
+              45.755
+            ],
+            [
+              4.868,
+              45.77
+            ],
+            [
+              4.848,
+              45.77
+            ],
+            [
+              4.848,
+              45.755
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "dist_code": "D07",
+        "nom_quartier": "Guillotiere",
+        "pop_est": "58000"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              4.836,
+              45.742
+            ],
+            [
+              4.856,
+              45.742
+            ],
+            [
+              4.856,
+              45.756
+            ],
+            [
+              4.836,
+              45.756
+            ],
+            [
+              4.836,
+              45.742
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "dist_code": "D02",
+        "nom_quartier": "Presqu'ile & Confluence",
+        "pop_est": "35000"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              4.815,
+              45.74
+            ],
+            [
+              4.838,
+              45.74
+            ],
+            [
+              4.838,
+              45.766
+            ],
+            [
+              4.815,
+              45.766
+            ],
+            [
+              4.815,
+              45.74
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "dist_code": "D04",
+        "nom_quartier": "Croix-Rousse",
+        "pop_est": "39000"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              4.822,
+              45.768
+            ],
+            [
+              4.845,
+              45.768
+            ],
+            [
+              4.845,
+              45.782
+            ],
+            [
+              4.822,
+              45.782
+            ],
+            [
+              4.822,
+              45.768
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}

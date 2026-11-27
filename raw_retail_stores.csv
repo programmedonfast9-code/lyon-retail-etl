@@ -1,0 +1,10 @@
+Store_NM,Lat_Val,Lon_Val,Rev_Str,Cat_Txt
+"  Carrefour City Part-Dieu ,45.7609,4.8593,""245,000"",SUPERMARKET"
+Boulangerie Guillotière,45.7528,4.8462,92000, bakery 
+"Pharmacie Centrale,45.7645,4.8357,""180,400"",Pharmacy"
+Monoprix Presqu'île,45.7582,4.8321,N/A,supermarket
+"Epicerie Croix-Rousse,45.7745,4.8325,""64,200"",grocery"
+Tech Corner Confluence,45.7458,4.8184,310000,ELECTRONICS
+Invalid Row No Coords,,4.8350,50000,bakery
+Out of Lyon Point,48.8566,2.3522,99000,pharmacy
+"  Bio Market Brotteaux,45.7692,4.8518,""142,800"",grocery"
